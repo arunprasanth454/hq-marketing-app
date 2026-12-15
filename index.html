@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>HQ Marketing Manager — Member Auto-Sync</title>
+<link rel="stylesheet" href="styles.css" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#0b1220" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="HQ Marketing" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="logo">
+      <span class="dot"><img src="assets/logo-icon.png" alt="HQ Marketing Manager" /></span>
+      <div><strong>HQ Marketing</strong><small>Manager · auto-sync</small></div>
+    </div>
+
+    <nav>
+      <button class="nav-btn active" data-tab="dashboard">📊 Dashboard</button>
+      <button class="nav-btn" data-tab="posts">🗂️ Posts</button>
+      <button class="nav-btn" data-tab="accounts">🔗 Accounts &amp; Access</button>
+      <button class="nav-btn" data-tab="activity">🧾 Activity</button>
+      <button class="nav-btn" data-tab="setup">⚙️ Setup</button>
+    </nav>
+
+    <div class="side-foot">
+      <label class="side-label" for="businessSelect">Business</label>
+      <select id="businessSelect" class="business-select"></select>
+      <div class="side-row">
+        <button id="newBusinessBtn" class="ghost">+ New</button>
+        <button id="renameBusinessBtn" class="ghost">Rename</button>
+      </div>
+      <div class="brand-chip" id="sideBrand">Brand: —</div>
+      <button id="resetViewBtn" class="ghost">↻ Refresh</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="topbar">
+      <div>
+        <h1 id="pageTitle">Dashboard</h1>
+        <p id="pageSub">Post on your main account — the engine publishes it everywhere.</p>
+      </div>
+      <div class="topbar-right">
+        <span id="statusPill" class="badge">connecting…</span>
+        <span id="userChip" class="badge blue hidden"></span>
+        <button id="logoutBtn" class="btn ghost hidden">Log out</button>
+      </div>
+    </header>
+
+    <div id="previewNote" class="note hidden">
+      <b>⚠ SAMPLE DATA — not your accounts.</b> These names (Natural Official, Natural Anna Nagar…) are demo data,
+      nothing is connected and nothing will post. Open <code>http://localhost:3000</code> with the server running to see your real accounts.
+    </div>
+
+    <div id="errorNote" class="note error hidden"></div>
+
+    <!-- ================= DASHBOARD ================= -->
+    <section id="tab-dashboard" class="tab active">
+      <div class="banner">
+        <div class="banner-text">
+          <b>You post on your main account. We do the rest.</b>
+          <p>
+            There is no upload button here on purpose. When a new post appears on your main Instagram or Facebook page,
+            the engine re-publishes the same media to every member account automatically.
+          </p>
+        </div>
+        <div class="banner-actions">
+          <button class="primary" id="syncBtn">Check for new posts</button>
+          <span class="muted small" id="syncMeta"></span>
+        </div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="grid2">
+        <div class="card">
+          <h3>Pipeline</h3>
+          <div class="steps">
+            <div class="step"><span>1</span><h4>Post on the main account</h4><p>Instagram or Facebook app, as usual. Nothing to do here.</p></div>
+            <div class="step"><span>2</span><h4>Engine detects it</h4><p>Webhook + polling check the main account for new posts.</p></div>
+            <div class="step"><span>3</span><h4>Fan-out publish</h4><p>Same caption and media re-uploaded to every member account.</p></div>
+            <div class="step"><span>4</span><h4>You stay in control</h4><p>Every copy is listed. Delete any of them from this dashboard.</p></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Recent activity</h3>
+          <ul id="recent"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= POSTS ================= -->
+    <section id="tab-posts" class="tab">
+      <div class="filters" id="postFilters">
+        <button class="filter-btn on" data-filter="all">All</button>
+        <button class="filter-btn" data-filter="campaigns">HQ copies</button>
+        <button class="filter-btn" data-filter="main">Main account posts</button>
+        <button class="filter-btn" data-filter="branch">Member posts</button>
+        <button class="filter-btn" data-filter="removed">Removed</button>
+      </div>
+      <div id="postsList"></div>
+    </section>
+
+    <!-- ================= ACCOUNTS ================= -->
+    <section id="tab-accounts" class="tab">
+      <div class="card connect">
+        <div>
+          <h3>Direct connect</h3>
+          <p class="muted">
+            Log in once with the Facebook account that manages your pages. Every page you pick is
+            authorised for this tool — no forms, no passwords stored.
+          </p>
+          <ul class="muted small">
+            <li>Reads the pages and linked Instagram business accounts you approve</li>
+            <li>Publishes the main post to those accounts</li>
+            <li>Deletes a post on those accounts when you remove it here</li>
+            <li>Revoke access anytime — the tool loses posting and deleting power instantly</li>
+          </ul>
+          <p class="muted small" style="margin:0">
+            Each Facebook login only shows the pages that one account manages. To add pages from a
+            <b>different Facebook account</b>, use “Connect a different account” — it signs you out of Facebook first.
+            Existing pages stay connected. <b>On a phone</b>, if Facebook still shows the same name, open this
+            dashboard in an <b>Incognito / Private tab</b> (Chrome: ⋮ → New Incognito tab) and tap
+            “Connect Facebook / Instagram” there. While the Meta app is in Development mode, the other Facebook
+            account must be added as a <b>Tester</b> in the Meta app first.
+          </p>
+        </div>
+        <div class="connect-actions">
+          <a class="primary btn-link" id="connectBtn" href="/auth/facebook">Connect Facebook / Instagram</a>
+          <a class="btn" id="switchBtn" href="/auth/facebook/switch">Connect a different account</a>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 16px">
+        <div class="section-title">
+          <h2>Accounts</h2>
+          <button class="ghost" id="refreshListBtn">↻ Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="accountsTable"></table>
+        </div>
+        <p class="muted small" style="margin: 10px 0 0">
+          Mark <b>any</b> account as a <b>head account</b>. When any head account posts on that platform, every member account of that platform gets a copy automatically.
+        </p>
+      </div>
+    </section>
+
+    <!-- ================= ACTIVITY ================= -->
+    <section id="tab-activity" class="tab">
+      <div class="card">
+        <div class="section-title">
+          <h2>Activity log</h2>
+          <span class="muted small">Every detection, publish and deletion is recorded.</span>
+        </div>
+        <div class="table-wrap">
+          <table class="table" id="activityTable"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= SETUP ================= -->
+    <section id="tab-setup" class="tab">
+      <div class="card">
+        <h3>Your account</h3>
+        <p class="muted small" style="margin:0 0 12px">
+          The email is used for sign-in and password recovery. It is never shown to other owners.
+        </p>
+        <div class="profile-grid">
+          <label>Username
+            <input id="profileUsername" type="text" disabled />
+          </label>
+          <label>Email
+            <input id="profileEmail" type="email" placeholder="you@example.com" autocomplete="email" />
+          </label>
+          <label>Display name
+            <input id="profileName" type="text" placeholder="Owner" autocomplete="name" />
+          </label>
+          <label>New password <small class="muted">(leave empty to keep)</small>
+            <input id="profilePassword" type="password" placeholder="••••••••" autocomplete="new-password" />
+          </label>
+        </div>
+        <div class="row-actions" style="margin-top:12px">
+          <button class="btn primary" id="saveProfileBtn" type="button">Save account</button>
+          <a class="btn" href="/login" id="resetViaEmail" target="_blank" rel="noopener">Reset by email</a>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top: 16px">
+        <h3>Connection status</h3>
+        <div id="setupStatus"></div>
+      </div>
+
+      <div class="card guide" style="margin-top: 16px">
+        <h3>One-time setup</h3>
+        <ol class="setup-steps">
+          <li>
+            <b>Create a Meta app</b> at <code>developers.facebook.com</code> → <i>Create app</i> → type <b>Business</b>.
+          </li>
+          <li>
+            Add products: <b>Facebook Login for Business</b> and (if you publish to Instagram) the <b>Instagram</b> API setup.
+          </li>
+          <li>
+            In <b>Facebook Login for Business → Settings</b>, add the exact redirect URI:
+            <code id="redirectUriText">http://localhost:3000/auth/facebook/callback</code>
+          </li>
+          <li>
+            Copy the App ID and App Secret into <code>.env</code> (use <code>.env.example</code> as the template),
+            then restart the server.
+          </li>
+          <li>
+            Page → <b>Webhooks</b>: callback URL <code>/webhook/facebook</code>, verify token from <code>.env</code>,
+            subscribe to the <code>feed</code> field. Polling also works without webhooks.
+          </li>
+          <li>
+            Connect from the <b>Accounts</b> tab, mark a head account, and publish on it.
+          </li>
+        </ol>
+
+        <div class="warn">
+          Meta only lets the tool publish or delete on accounts that authorised it. For real client accounts you need
+          app review / business verification; during development only accounts with an app role can connect.
+        </div>
+
+        <h3>What gets published</h3>
+        <ul>
+          <li>Image posts and single videos/Reels. Carousels are skipped (logged as unsupported).</li>
+          <li>The caption is copied as-is. The media file is re-uploaded to each account — Meta has no repost API.</li>
+          <li>Instagram allows about 100 published posts per account per 24h, so the engine spaces the calls.</li>
+        </ul>
+
+        <h3>Deleting</h3>
+        <p>
+          <b>HQ copies</b> → “Remove member copies” deletes the copies on every member account, but leaves your
+          main post untouched (delete it on Instagram/Facebook yourself).
+          <br />
+          <b>Member posts</b> → delete removes that member’s post directly through the API.
+        </p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="toast"></div>
+
+<script src="preview.js"></script>
+<script src="app.js"></script>
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>

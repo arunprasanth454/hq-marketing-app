@@ -1,0 +1,49 @@
+# Render Blueprint — free 24/7 host without a credit card.
+# Uses Supabase (free) for persistent state because Render's free disk is ephemeral.
+# Push this repo to GitHub, then Render → New → Blueprint → pick the repo.
+# Every value marked sync:false is entered once in the Render dashboard.
+services:
+  - type: web
+    name: hq-marketing-manager
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: ""
+    startCommand: node server/server.js
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GRAPH_VERSION
+        value: v27.0
+      - key: AUTO_SYNC
+        value: "1"
+      - key: POLL_SECONDS
+        value: "120"
+      - key: ALLOW_SIGNUP
+        value: "1"
+      - key: PUBLISH_CONCURRENCY
+        value: "5"
+      - key: DASHBOARD_USER
+        value: hq
+      - key: META_APP_ID
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: META_REDIRECT_URI
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: WEBHOOK_VERIFY_TOKEN
+        generateValue: true
+      - key: DASHBOARD_PASSWORD
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

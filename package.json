@@ -1,0 +1,13 @@
+{
+  "name": "hq-marketing-manager",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Auto-sync HQ Instagram/Facebook posts to every franchise account",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

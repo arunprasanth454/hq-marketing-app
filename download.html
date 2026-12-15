@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Get the app · HQ Marketing Manager</title>
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#060a14" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="HQ Marketing" />
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+<style>
+  :root {
+    --bg: #060a14;
+    --panel: #0d1526;
+    --line: rgba(255,255,255,.08);
+    --text: #e8eefc;
+    --muted: #93a2c2;
+    --accent: #6ea8fe;
+    --accent2: #7c5cff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 40px 20px 56px;
+    font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+    color: var(--text); font-size: 14.5px;
+    background:
+      radial-gradient(900px 520px at 82% -10%, rgba(124,92,255,.22), transparent 60%),
+      radial-gradient(700px 420px at 6% 110%, rgba(110,168,254,.16), transparent 60%),
+      var(--bg);
+  }
+  .wrap { width: min(980px, 100%); margin: 0 auto; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .logo { display: flex; align-items: center; gap: 12px; }
+  .logo .mark { width: 52px; height: 52px; border-radius: 15px; overflow: hidden; flex: 0 0 52px; }
+  .logo .mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .logo b { display: block; font-size: 16px; }
+  .logo small { color: var(--muted); font-size: 12px; }
+  .signin { color: #9cc4ff; text-decoration: none; font-weight: 700; }
+  h1 { font-size: clamp(24px, 4vw, 34px); margin: 30px 0 8px; letter-spacing: -.6px; }
+  .lede { color: var(--muted); margin: 0 0 8px; line-height: 1.6; }
+  .url {
+    display: inline-block; margin: 6px 0 0; padding: 8px 12px; border-radius: 10px;
+    background: rgba(110,168,254,.10); border: 1px solid rgba(110,168,254,.28);
+    color: #cfe0ff; font-family: 'Cascadia Mono', Consolas, monospace; font-size: 13px;
+    word-break: break-all;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 26px; }
+  .card {
+    background: linear-gradient(180deg, rgba(20,31,55,.92), rgba(11,17,32,.96));
+    border: 1px solid var(--line); border-radius: 18px; padding: 22px;
+    display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.35);
+  }
+  .card .ico { font-size: 26px; line-height: 1; }
+  .card h2 { margin: 0; font-size: 16px; letter-spacing: .1px; }
+  .card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
+  .card ol { margin: 0; padding-left: 18px; color: #c8d6ef; font-size: 13px; line-height: 1.7; }
+  .card ol b { color: var(--text); }
+  .btn {
+    margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 11px 16px; border-radius: 11px; border: 1px solid transparent; cursor: pointer;
+    font: inherit; font-weight: 700; text-decoration: none; color: #071021;
+    background: linear-gradient(120deg, var(--accent), #9cc4ff);
+    transition: transform .12s ease, filter .12s ease;
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+  .btn.ghost {
+    background: rgba(255,255,255,.05); color: var(--text);
+    border-color: rgba(255,255,255,.14);
+  }
+  .note { margin-top: 26px; color: #8fa0c0; font-size: 12.5px; line-height: 1.7; }
+  .note code { color: #cfe0ff; }
+  .crumb { margin-top: 22px; }
+  .crumb a { color: #9cc4ff; font-weight: 700; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="logo">
+      <span class="mark"><img src="assets/logo-icon.png" alt="HQ Marketing Manager" /></span>
+      <span><b>HQ Marketing Manager</b><small>Head account → every member account</small></span>
+    </div>
+    <a class="signin" href="/login">Sign in →</a>
+  </div>
+
+  <h1>Get the app</h1>
+  <p class="lede">
+    The same dashboard on Windows, Android and iPhone — one code base, no store download.
+    Open this address on the device you want to install it on:
+  </p>
+  <p class="url" id="siteUrl">…</p>
+
+  <div class="grid">
+    <section class="card">
+      <div class="ico">🪟</div>
+      <h2>Windows</h2>
+      <p>Runs in its own window with its own taskbar icon — no browser tabs.</p>
+      <ol>
+        <li><b>Download</b> the launcher below.</li>
+        <li>Keep it anywhere (Desktop is fine) and double-click.</li>
+        <li>Optional: right-click → <b>Pin to Start</b>.</li>
+      </ol>
+      <a class="btn" href="/download/windows.bat" download="HQ Marketing Manager.bat">
+        ⬇ Download for Windows
+      </a>
+    </section>
+
+    <section class="card">
+      <div class="ico">🤖</div>
+      <h2>Android</h2>
+      <p>Adds a real app icon on the home screen and opens full screen.</p>
+      <ol>
+        <li>Open the address above in <b>Chrome</b>.</li>
+        <li>Tap <b>⋮</b> → <b>Add to Home screen</b>.</li>
+        <li>Confirm <b>Install</b>.</li>
+      </ol>
+      <button class="btn" type="button" data-copy>📋 Copy link for my phone</button>
+    </section>
+
+    <section class="card">
+      <div class="ico">🍎</div>
+      <h2>iPhone / iPad</h2>
+      <p>iOS installs from Safari — no App Store needed.</p>
+      <ol>
+        <li>Open the address above in <b>Safari</b>.</li>
+        <li>Tap <b>Share ⬆️</b>.</li>
+        <li>Choose <b>Add to Home Screen</b> → <b>Add</b>.</li>
+      </ol>
+      <button class="btn" type="button" data-copy>📋 Copy link for my phone</button>
+    </section>
+  </div>
+
+  <p class="note">
+    Everything is installed from the web app, so updates arrive the moment the server is
+    updated. A native <code>.exe</code> / <code>.apk</code> / <code>.ipa</code> build is possible
+    later with Capacitor (iPhone builds need a Mac + Xcode), but nothing in the dashboard
+    depends on it.
+  </p>
+
+  <p class="crumb"><a href="/login">← Back to sign in</a></p>
+</div>
+
+<script>
+  const site = location.origin;
+  document.getElementById('siteUrl').textContent = site;
+
+  document.querySelectorAll('[data-copy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(site);
+        btn.textContent = '✅ Link copied';
+      } catch (e) {
+        const box = document.getElementById('siteUrl');
+        const range = document.createRange();
+        range.selectNodeContents(box);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        btn.textContent = 'Copy the highlighted link';
+      }
+      setTimeout(() => { btn.textContent = '📋 Copy link for my phone'; }, 2400);
+    });
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+</script>
+</body>
+</html>
