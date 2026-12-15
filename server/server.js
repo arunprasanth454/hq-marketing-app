@@ -40,6 +40,44 @@ function json(res, code, data) {
   res.end(body);
 }
 
+/** Length-safe, constant-time string comparison for secrets. */
+function safeEqual(a, b) {
+  const left = Buffer.from(String(a || ''));
+  const right = Buffer.from(String(b || ''));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function isHttpsRequest(req) {
+  if (String(config.publicUrl || '').startsWith('https://')) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  return proto === 'https';
+}
+
+/** Baseline browser hardening headers applied to every response. */
+function applySecurityHeaders(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; script-src 'self' 'unsafe-inline' https://connect.facebook.net; "
+    + "style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; "
+    + "connect-src 'self' https://graph.facebook.com https://www.facebook.com https://connect.facebook.net; "
+    + "frame-src https://www.facebook.com https://web.facebook.com; font-src 'self' data:; "
+    + "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+  );
+  if (isHttpsRequest(req)) {
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  }
+}
+
+/** JSON safe to embed inside an inline <script> block. */
+function jsJson(value) {
+  return JSON.stringify(value === undefined ? null : value).replace(/</g, '\\u003c');
+}
+
 const SESSION_COOKIE = 'hq_session';
 const SESSION_MS = 12 * 60 * 60 * 1000; // 12 hours, refreshed on use
 const sessions = new Map(); // token -> { userId, expiresAt }
@@ -52,7 +90,12 @@ function parseCookies(req) {
     if (i === -1) return;
     const key = part.slice(0, i).trim();
     if (!key) return;
-    out[key] = decodeURIComponent(part.slice(i + 1).trim());
+    const value = part.slice(i + 1).trim();
+    try {
+      out[key] = decodeURIComponent(value);
+    } catch (e) {
+      out[key] = value;
+    }
   });
   return out;
 }
@@ -66,7 +109,7 @@ function basicAuthOk(req) {
   if (index === -1) return false;
   const user = decoded.slice(0, index);
   const pass = decoded.slice(index + 1);
-  return user === config.dashboardUser && pass === config.dashboardPassword;
+  return safeEqual(user, config.dashboardUser) && safeEqual(pass, config.dashboardPassword);
 }
 
 function sessionUserId(req) {
@@ -96,22 +139,33 @@ function ownerUser() {
   return store.ensureUser(config.dashboardUser, config.dashboardPassword || '');
 }
 
-function setSessionCookie(res, token, maxAgeSeconds) {
-  res.setHeader('Set-Cookie', [
+function setSessionCookie(req, res, token, maxAgeSeconds) {
+  const parts = [
     `${SESSION_COOKIE}=${token}`,
     'Path=/',
     'HttpOnly',
     'SameSite=Lax',
     `Max-Age=${maxAgeSeconds}`
-  ].join('; '));
+  ];
+  if (isHttpsRequest(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function clearSessionCookie(res) {
-  res.setHeader('Set-Cookie', `${SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+function clearSessionCookie(req, res) {
+  const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
+  if (isHttpsRequest(req)) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
 }
 
 function clientIp(req) {
-  return String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown').split(',')[0].trim();
+  // Use the address appended by the hosting proxy (the last entry), not a
+  // client-supplied first value that could bypass rate limits.
+  const forwarded = String(req.headers['x-forwarded-for'] || '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (forwarded.length) return forwarded[forwarded.length - 1];
+  return String(req.socket.remoteAddress || 'unknown');
 }
 
 function loginLocked(ip) {
@@ -128,13 +182,39 @@ function recordLoginFail(ip) {
     entry.until = Date.now() + 5 * 60 * 1000;
   }
   loginFails.set(ip, entry);
+  // Keep the in-memory map bounded so many IPs cannot exhaust memory.
+  if (loginFails.size > 2000) {
+    const now = Date.now();
+    for (const [key, value] of loginFails) {
+      if (value.until <= now) loginFails.delete(key);
+    }
+    if (loginFails.size > 4000) loginFails.clear();
+  }
 }
 
-function startSession(res, user) {
+function startSession(req, res, user) {
   const token = crypto.randomBytes(32).toString('hex');
   sessions.set(token, { userId: user.id, expiresAt: Date.now() + SESSION_MS });
-  setSessionCookie(res, token, Math.floor(SESSION_MS / 1000));
+  setSessionCookie(req, res, token, Math.floor(SESSION_MS / 1000));
   return user;
+}
+
+/** Ends every other session of a user after a password change/reset. */
+function dropUserSessions(userId, keepToken) {
+  for (const [token, session] of sessions) {
+    if (session.userId === userId && token !== keepToken) sessions.delete(token);
+  }
+}
+
+function pruneOAuthStates() {
+  const now = Date.now();
+  for (const [key, value] of oauthStates) {
+    if (!value || value.expiresAt < now) oauthStates.delete(key);
+  }
+  while (oauthStates.size > 500) {
+    const oldest = oauthStates.keys().next().value;
+    oauthStates.delete(oldest);
+  }
 }
 
 /** True when the user owns the business (or no business was requested). */
@@ -154,21 +234,28 @@ function ownsAccount(user, accountId) {
 
 function baseUrl(req) {
   if (config.publicUrl) return config.publicUrl;
-  const proto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim();
-  return `${proto}://${req.headers.host || `localhost:${config.port}`}`;
+  const rawProto = String(req.headers['x-forwarded-proto'] || 'http').split(',')[0].trim().toLowerCase();
+  const proto = rawProto === 'https' ? 'https' : 'http';
+  const host = String(req.headers.host || '');
+  const safeHost = /^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(host) ? host : `localhost:${config.port}`;
+  return `${proto}://${safeHost}`;
 }
 
 function redirectUri(req) {
   return config.redirectUri || `${baseUrl(req)}/auth/facebook/callback`;
 }
 
-/** True for requests from the machine running the server (localhost / LAN). */
+/**
+ * True only for loopback development requests on a server with no public URL.
+ * Never trust private proxy addresses: on a hosted server the reverse proxy
+ * connects from a private IP, which must not unlock local-only debug output.
+ */
 function isLocalRequest(req) {
+  if (config.publicUrl) return false;
   const host = String(req.headers.host || '').split(':')[0].toLowerCase();
   const remote = String(req.socket.remoteAddress || '');
-  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
-    || remote === '::1' || remote.endsWith('127.0.0.1') || remote.endsWith('::ffff:127.0.0.1')
-    || /^10\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\./.test(remote);
+  const loopback = remote === '::1' || remote === '127.0.0.1' || remote === '::ffff:127.0.0.1';
+  return loopback && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]');
 }
 
 /**
@@ -265,12 +352,31 @@ async function readJson(req) {
   }
 }
 
-function serveStatic(req, res, pathname) {
-  const rel = decodeURIComponent(pathname === '/' ? '/index.html' : pathname).replace(/^\/+/, '');
-  if (!rel || rel.includes('..') || /^(server|data|node_modules|\.git|\.env)/.test(rel)) return false;
+// Only these files may ever be served as static content. Everything else
+// (secrets, server code, state, docs, deploy scripts) stays private.
+const PUBLIC_ROOT_FILES = new Set([
+  'index.html', 'login.html', 'download.html', 'styles.css', 'app.js',
+  'preview.js', 'sw.js', 'manifest.webmanifest', 'favicon.ico'
+]);
 
-  const file = path.join(ROOT, rel);
-  if (!file.startsWith(ROOT)) return false;
+function serveStatic(req, res, pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname === '/' ? '/index.html' : pathname);
+  } catch (e) {
+    return false;
+  }
+  const rel = decoded.replace(/^\/+/, '').replace(/\\/g, '/');
+  if (!rel || rel.includes('..') || rel.includes('\0')) return false;
+
+  const allowed = rel.startsWith('assets/')
+    ? /^assets\/[A-Za-z0-9._-]+$/.test(rel)
+    : PUBLIC_ROOT_FILES.has(rel);
+  if (!allowed) return false;
+
+  const rootPath = path.resolve(ROOT);
+  const file = path.resolve(rootPath, rel);
+  if (!file.startsWith(rootPath + path.sep)) return false;
 
   let stat;
   try {
@@ -320,6 +426,7 @@ async function handleApi(req, res, url, user) {
     try {
       const body = await readJson(req);
       const updated = store.updateProfile(user.id, body);
+      if (body.password) dropUserSessions(updated.id, parseCookies(req)[SESSION_COOKIE]);
       const biz = store.businessesFor(updated.id)[0];
       store.log('Profile updated', `${updated.username} updated their email / password`, 'login', biz ? biz.id : null, updated.id);
       return json(res, 200, {
@@ -458,8 +565,7 @@ async function handleApi(req, res, url, user) {
       autoSync: config.autoSync,
       pollSeconds: config.pollSeconds,
       redirectUri: config.redirectUri,
-      graphVersion: config.graphVersion,
-      webhookVerifyToken: config.webhookVerifyToken
+      graphVersion: config.graphVersion
     });
   }
 
@@ -467,7 +573,8 @@ async function handleApi(req, res, url, user) {
 }
 
 async function handler(req, res) {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  applySecurityHeaders(req, res);
+  const url = new URL(req.url, 'http://localhost');
 
   // Meta webhook must stay public; it is verified by signature instead.
   if (url.pathname === '/webhook/facebook') {
@@ -475,7 +582,7 @@ async function handler(req, res) {
       const mode = url.searchParams.get('hub.mode');
       const token = url.searchParams.get('hub.verify_token');
       const challenge = url.searchParams.get('hub.challenge');
-      if (mode === 'subscribe' && token === config.webhookVerifyToken) {
+      if (mode === 'subscribe' && safeEqual(token, config.webhookVerifyToken)) {
         res.writeHead(200, { 'Content-Type': 'text/plain' });
         return res.end(challenge || 'ok');
       }
@@ -484,16 +591,17 @@ async function handler(req, res) {
     }
 
     if (req.method === 'POST') {
+      // Always require Meta's HMAC signature; a missing header is not a pass.
+      if (!config.appSecret) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        return res.end('webhook not configured');
+      }
       const raw = await readRaw(req).catch(() => Buffer.alloc(0));
-      const signature = req.headers['x-hub-signature-256'] || '';
-      if (config.appSecret && signature) {
-        const expected = `sha256=${crypto.createHmac('sha256', config.appSecret).update(raw).digest('hex')}`;
-        const a = Buffer.from(signature);
-        const b = Buffer.from(expected);
-        if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-          res.writeHead(403);
-          return res.end('bad signature');
-        }
+      const signature = String(req.headers['x-hub-signature-256'] || '');
+      const expected = `sha256=${crypto.createHmac('sha256', config.appSecret).update(raw).digest('hex')}`;
+      if (!signature || !safeEqual(signature, expected)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain' });
+        return res.end('bad signature');
       }
       scheduleSync('webhook');
       res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -562,8 +670,8 @@ async function handler(req, res) {
     let user = store.authenticate(username, password);
     // The .env owner always works as a recovery login.
     if (!user && config.dashboardPassword
-      && username.toLowerCase() === String(config.dashboardUser).toLowerCase()
-      && password === config.dashboardPassword) {
+      && safeEqual(username.toLowerCase(), String(config.dashboardUser).toLowerCase())
+      && safeEqual(password, config.dashboardPassword)) {
       user = store.ensureUser(config.dashboardUser, config.dashboardPassword);
     }
     // No login configured yet: open the local workspace.
@@ -576,7 +684,7 @@ async function handler(req, res) {
     }
 
     loginFails.delete(ip);
-    startSession(res, user);
+    startSession(req, res, user);
     const biz = store.businessesFor(user.id)[0];
     store.log('Signed in', `${user.username} signed in`, 'login', biz ? biz.id : null, user.id);
     return json(res, 200, {
@@ -616,10 +724,13 @@ async function handler(req, res) {
       'Your HQ Marketing Manager code',
       otpEmailHtml(owner, created.code, 10)
     );
-    console.log(`\n  Code for ${owner.username}: ${created.code}  (delivery: ${sent || 'none'})\n`);
 
-    // No mail provider yet: show the code locally so the owner is never locked out.
+    // The code is only echoed/logged on a loopback dev server with no mail
+    // provider. On the public site it must never appear in logs or responses.
     const local = isLocalRequest(req);
+    if (!sent && local) {
+      console.log(`\n  Code for ${owner.username}: ${created.code}  (local dev, delivery: none)\n`);
+    }
     return json(res, 200, Object.assign({}, generic, {
       emailed: Boolean(sent),
       provider: sent,
@@ -633,6 +744,7 @@ async function handler(req, res) {
     const email = String(body.email || '').trim().toLowerCase();
     try {
       const user = store.verifyOtp(email, body.code, body.password);
+      dropUserSessions(user.id);
       const biz = store.businessesFor(user.id)[0];
       store.log('Password changed', `${user.username} signed in with an email code`, 'login', biz ? biz.id : null, user.id);
       return json(res, 200, { ok: true, username: user.username });
@@ -645,6 +757,7 @@ async function handler(req, res) {
     const body = await readJson(req);
     try {
       const user = store.resetPassword(body.token, body.password);
+      dropUserSessions(user.id);
       const biz = store.businessesFor(user.id)[0];
       store.log('Password changed', `${user.username} set a new password`, 'login', biz ? biz.id : null, user.id);
       return json(res, 200, { ok: true, username: user.username });
@@ -666,7 +779,7 @@ async function handler(req, res) {
       const user = store.createUser(body.username, body.password, body.name, body.email);
       const business = store.addBusiness(body.business || `${user.name}'s business`, user.id);
       store.log('Account created', `${user.username} started a workspace`, 'login', business.id, user.id);
-      startSession(res, user);
+      startSession(req, res, user);
       return json(res, 200, { ok: true, user: { id: user.id, username: user.username, name: user.name } });
     } catch (err) {
       recordLoginFail(ip);
@@ -682,7 +795,7 @@ async function handler(req, res) {
       store.log('Signed out', `${leaving.username} signed out`, 'login', biz ? biz.id : null, leaving.id);
     }
     if (token) sessions.delete(token);
-    clearSessionCookie(res);
+    clearSessionCookie(req, res);
     return json(res, 200, { ok: true });
   }
 
@@ -720,6 +833,8 @@ async function handler(req, res) {
     const nextPath = `/auth/facebook?${business ? `business=${encodeURIComponent(business.id)}&` : ''}reauth=1`;
     const nextUrl = `${baseUrl(req)}${nextPath}`;
     const token = store.latestUserToken();
+    // escape '<' so values can never close the inline <script> tag
+    const scriptNext = jsJson(nextUrl);
     const fallbackUrl = token
       ? `https://www.facebook.com/logout.php?next=${encodeURIComponent(nextUrl)}&access_token=${encodeURIComponent(token)}`
       : nextUrl;
@@ -756,10 +871,10 @@ async function handler(req, res) {
     <a id="go" href="${fallbackAttr}">${buttonLabel}</a>
   </div>
 <script>
-  var NEXT = ${JSON.stringify(nextUrl)};
-  var FALLBACK = ${JSON.stringify(fallbackUrl)};
-  var APP_ID = ${JSON.stringify(config.appId || '')};
-  var VERSION = ${JSON.stringify(config.graphVersion || 'v21.0')};
+  var NEXT = ${scriptNext};
+  var FALLBACK = ${jsJson(fallbackUrl)};
+  var APP_ID = ${jsJson(config.appId || '')};
+  var VERSION = ${jsJson(config.graphVersion || 'v21.0')};
   var moved = false;
   function go(url) {
     if (moved) return;
@@ -807,6 +922,7 @@ async function handler(req, res) {
         return redirectError(res, `Could not start a workspace: ${err.message}`);
       }
     }
+    pruneOAuthStates();
     const state = crypto.randomBytes(16).toString('hex');
     oauthStates.set(state, {
       expiresAt: Date.now() + 10 * 60 * 1000,

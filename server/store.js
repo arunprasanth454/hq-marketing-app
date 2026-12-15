@@ -790,7 +790,6 @@ function publicState(businessId, userId) {
     publishConcurrency: config.publishConcurrency,
     redirectUri: config.redirectUri,
     graphVersion: config.graphVersion,
-    webhookVerifyToken: config.webhookVerifyToken,
     user: user ? { id: user.id, username: user.username, name: user.name, email: user.email || '' } : null,
     businesses: userId
       ? s.businesses.filter((b) => b.ownerId === userId).map((b) => ({ id: b.id, name: b.name }))

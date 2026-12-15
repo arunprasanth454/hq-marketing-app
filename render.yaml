@@ -8,7 +8,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: ""
+    buildCommand: "npm install --omit=dev"
     startCommand: node server/server.js
     healthCheckPath: /login
     autoDeploy: true
